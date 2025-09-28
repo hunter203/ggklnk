@@ -1,0 +1,99 @@
+
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Admin — Links Portal</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body{font-family:Inter,system-ui,Arial;max-width:900px;margin:28px auto;padding:12px;color:#0f172a;background:#f8fafc}
+    .card{background:#fff;padding:16px;border-radius:10px;border:1px solid #e2e8f0;margin-top:12px}
+    label{display:block;margin-top:8px;font-weight:600}
+    input,textarea{width:100%;padding:8px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+    button{background:#0b76ef;color:#fff;padding:8px 12px;border-radius:8px;border:none;margin-top:10px;cursor:pointer}
+    .logout{background:#ef4444}
+    .list{margin-top:14px;display:grid;gap:8px}
+    .item{padding:10px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;display:flex;justify-content:space-between;align-items:center}
+    .muted{color:#64748b;font-size:.9rem}
+  </style>
+</head>
+<body>
+  <h1>Admin — Links Portal</h1>
+
+  <div id="loginCard" class="card">
+    <div class="muted">Enter your admin password to manage links.</div>
+    <label>Password</label>
+    <input id="password" type="password" />
+    <button id="loginBtn">Log in</button>
+    <div id="loginMsg" class="muted"></div>
+  </div>
+
+  <div id="manage" style="display:none">
+    <div class="card">
+      <h3>Add a link</h3>
+      <label>Title</label>
+      <input id="title" />
+      <label>URL</label>
+      <input id="url" placeholder="https://example.com" />
+      <label>Notes (optional)</label>
+      <textarea id="notes" rows="3"></textarea>
+      <button id="addBtn">Add link</button>
+    </div>
+
+    <div class="card">
+      <h3>Existing links</h3>
+      <div id="list" class="list"></div>
+    </div>
+
+    <div style="margin-top:8px">
+      <button id="logoutBtn" class="logout">Log out</button>
+    </div>
+  </div>
+
+<script>
+async function api(path, opts){ opts = opts || {}; opts.headers = opts.headers || {'Content-Type':'application/json'}; const res = await fetch(path, opts); return res; }
+
+document.getElementById('loginBtn').addEventListener('click', async ()=>{
+  const pw = document.getElementById('password').value.trim();
+  if (!pw) return document.getElementById('loginMsg').textContent = 'Enter password';
+  const res = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: pw }) });
+  if (res.ok) { document.getElementById('loginCard').style.display='none'; document.getElementById('manage').style.display='block'; loadList(); }
+  else { const j = await res.json(); document.getElementById('loginMsg').textContent = j.error || 'Login failed'; }
+});
+
+document.getElementById('addBtn').addEventListener('click', async ()=>{
+  const title = document.getElementById('title').value.trim();
+  const url = document.getElementById('url').value.trim();
+  const notes = document.getElementById('notes').value.trim();
+  if (!title || !url) return alert('Title and URL required');
+  const res = await api('/api/admin/links', { method: 'POST', body: JSON.stringify({ title, url, notes }) });
+  if (res.ok){ document.getElementById('title').value=''; document.getElementById('url').value=''; document.getElementById('notes').value=''; loadList(); }
+  else { const j = await res.json(); alert(j.error || 'Failed'); }
+});
+
+async function loadList(){
+  const res = await fetch('/api/links'); const list = await res.json();
+  const container = document.getElementById('list'); container.innerHTML='';
+  list.forEach(it=>{
+    const el = document.createElement('div'); el.className='item';
+    el.innerHTML = `<div><strong>${escapeHtml(it.title)}</strong><div class="muted">${escapeHtml(it.url)}</div></div>` +
+                   `<div><button data-id="${it.id}" class="del">Delete</button></div>`;
+    container.appendChild(el);
+  });
+  document.querySelectorAll('.del').forEach(b=> b.addEventListener('click', async (ev)=>{
+    const id = ev.target.dataset.id;
+    if (!confirm('Delete?')) return;
+    const r = await fetch('/api/admin/links/'+id, { method: 'DELETE' });
+    if (r.ok) loadList(); else alert('Failed');
+  }));
+}
+
+document.getElementById('logoutBtn').addEventListener('click', async ()=>{
+  await fetch('/api/admin/logout', { method: 'POST' });
+  location.reload();
+});
+
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+</body>
+</html>
